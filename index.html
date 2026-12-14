@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受體結合動力學 Receptor Binding Kinetics</title>
+<style>
+:root{--bg:#120e1e;--card:#1d1730;--card2:#261e40;--ink:#efeaf8;--mut:#a79cc4;--acc:#b388ff;--acc2:#5eead4;--bad:#ff8a80;--warn:#ffd166;--line:#372c55}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{padding:22px 16px 6px;max-width:1080px;margin:auto}
+h1{margin:0;font-size:1.55rem}h1 .en{color:var(--acc);font-size:1rem;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);margin:.4em 0 0;font-size:.92rem}
+.banner{max-width:1080px;margin:12px auto 0;padding:0 16px}
+.banner div{background:#3a2b12;border:1px solid var(--warn);color:#ffe9b8;border-radius:12px;padding:10px 14px;font-size:.9rem}
+main{max-width:1080px;margin:auto;padding:14px 16px 30px;display:grid;gap:14px}
+@media(min-width:860px){main{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 10px;font-size:1.05rem;color:var(--acc)}
+canvas{width:100%;height:auto;display:block;background:#0e0a1a;border-radius:10px}
+.ctl{margin:10px 0}.ctl label{display:flex;justify-content:space-between;font-size:.88rem;color:var(--mut)}
+.ctl label b{color:var(--ink);font-family:ui-monospace,monospace}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{flex:1;background:var(--card2);color:var(--mut);border:1px solid var(--line);border-radius:9px;padding:9px 6px;cursor:pointer;font-size:.9rem;font-weight:600}
+.seg button.on{background:var(--acc);color:#1c1033;border-color:var(--acc)}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.stat div b{display:block;font-size:1.2rem;color:var(--acc2);font-family:ui-monospace,monospace}
+.stat div span{color:var(--mut);font-size:.78rem}
+table{width:100%;border-collapse:collapse;font-size:.88rem}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut)}
+.eq{font-family:ui-monospace,monospace;background:#0e0a1a;border-radius:8px;padding:10px 12px;font-size:.85rem;overflow-x:auto;white-space:nowrap}
+footer{max-width:1080px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:.82rem}
+.legend{font-size:.8rem;color:var(--mut);display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎯 受體結合動力學<span class="en">RECEPTOR BINDING KINETICS</span></h1>
+<p class="sub">以質量作用定律 ODE 模擬示意藥物 A（激動劑）與示意藥物 B（拮抗劑）對受體的結合／解離：競爭性拮抗使劑量–反應曲線平行右移（可用 Schild 分析求 pA<sub>2</sub>），非競爭性拮抗則壓低最大反應。ODE 以自適應步長 RK4（步長加倍誤差控制）求解，可處理剛性參數組合。</p>
+</header>
+<div class="banner"><div>⚠️ <b>非醫療建議：</b>本頁所有藥物均為虛構的「示意藥物 A／B」，參數為教學示意值，不對應任何真實藥物、受體或劑量，不可作為用藥或醫療判斷依據。</div></div>
+<main>
+<section class="card">
+<h2>參數控制</h2>
+<div class="seg" id="modeSeg">
+<button data-mode="none">無拮抗劑</button>
+<button data-mode="competitive" class="on">競爭性拮抗</button>
+<button data-mode="noncompetitive">非競爭性拮抗</button>
+</div>
+<div class="ctl"><label>激動劑 A 濃度 [A] <b id="vL"></b></label><input type="range" id="inL" min="-9" max="-4" step="0.05" value="-6.5"></div>
+<div class="ctl"><label>拮抗劑 B 濃度 [B] <b id="vB"></b></label><input type="range" id="inB" min="-9" max="-4" step="0.05" value="-6"></div>
+<div class="ctl"><label>結合速率 k<sub>on</sub> (M⁻¹s⁻¹) <b id="vKon"></b></label><input type="range" id="inKon" min="4" max="8" step="0.1" value="6"></div>
+<div class="ctl"><label>解離速率 k<sub>off</sub> (s⁻¹) <b id="vKoff"></b></label><input type="range" id="inKoff" min="-3" max="1" step="0.1" value="-0.5"></div>
+<div class="ctl"><label>拮抗劑親和力 K<sub>B</sub> <b id="vKb"></b></label><input type="range" id="inKb" min="-9" max="-5" step="0.1" value="-7"></div>
+<div class="ctl"><label>模擬時間 (s) <b id="vT"></b></label><input type="range" id="inT" min="5" max="300" step="5" value="60"></div>
+<div class="eq">R + A ⇌ RA（k<sub>on</sub>, k<sub>off</sub>）&nbsp;&nbsp;R + B ⇌ RB（競爭）&nbsp;&nbsp;RA + B ⇌ RAB（非競爭，失活）</div>
+<p class="sub" style="font-size:.84rem">假設配體濃度由浴液固定（偽一級反應）、受體總量守恆、反應 = RA 佔有率（無受體儲備的教學簡化）。</p>
+</section>
+
+<section class="card">
+<h2>即時指標</h2>
+<div class="stat" id="stats"></div>
+<h2 style="margin-top:18px">Schild 分析（競爭性）</h2>
+<div id="schild"></div>
+</section>
+
+<section class="card">
+<h2>結合時間歷程（ODE）</h2>
+<canvas id="cvTime" width="640" height="420"></canvas>
+<div class="legend"><span><span class="dot" style="background:#5eead4"></span>RA（活化）</span><span><span class="dot" style="background:#ff8a80"></span>RB / RAB（被拮抗）</span><span><span class="dot" style="background:#a79cc4"></span>游離 R</span><span>虛線 = 解析平衡值</span></div>
+</section>
+
+<section class="card">
+<h2>劑量–反應曲線（平衡）</h2>
+<canvas id="cvDose" width="640" height="420"></canvas>
+<div class="legend"><span><span class="dot" style="background:#5eead4"></span>無拮抗劑</span><span><span class="dot" style="background:#ff8a80"></span>加入拮抗劑 B</span><span>● = 目前 [A]</span></div>
+</section>
+
+<section class="card wide">
+<h2>劑量比（Dose Ratio）表</h2>
+<div id="drTable"></div>
+</section>
+</main>
+<footer>
+<p><b>免責聲明：</b>本網站為非營利教育用途之教學模型；示意藥物 A／B 為虛構，模型經簡化（偽一級反應、無訊號放大與受體儲備、非競爭性拮抗假設兩位點獨立結合），結果僅供理解動力學與 Schild 分析概念，<b>非醫療建議</b>，不可用於任何臨床或用藥決策。</p>
+</footer>
+<script>
+"use strict";
+/* Mass-action ODE. State y=[R, RA, RB, RAB] as fractions of total receptor.
+   Ligand bath concentrations L (agonist A) and B (antagonist) are constant.
+   Competitive: B binds free R only. Noncompetitive: B binds R and RA with
+   equal affinity (independent sites), RAB is inactive. */
+function derivs(y,p){
+  const R=y[0],RA=y[1],RB=y[2],RAB=y[3];
+  const konB=p.koffB/p.Kb; // antagonist on-rate from its off-rate & Kb
+  const aOn=p.kon*p.L*R, aOff=p.koff*RA;
+  let bOnR=0,bOffR=0,bOnRA=0,bOffRA=0,aOnRB=0,aOffRAB=0;
+  if(p.mode!=="none"&&p.B>0){
+    bOnR=konB*p.B*R; bOffR=p.koffB*RB;
+    if(p.mode==="noncompetitive"){
+      bOnRA=konB*p.B*RA; bOffRA=p.koffB*RAB;
+      aOnRB=p.kon*p.L*RB; aOffRAB=p.koff*RAB;
+    }
+  }
+  return[
+    -aOn+aOff-bOnR+bOffR,
+     aOn-aOff-bOnRA+bOffRA,
+     bOnR-bOffR-aOnRB+aOffRAB,
+     bOnRA-bOffRA+aOnRB-aOffRAB
+  ];
+}
+function rk4Step(y,h,p){
+  const k1=derivs(y,p);
+  const y2=y.map((v,i)=>v+h/2*k1[i]),k2=derivs(y2,p);
+  const y3=y.map((v,i)=>v+h/2*k2[i]),k3=derivs(y3,p);
+  const y4=y.map((v,i)=>v+h*k3[i]),k4=derivs(y4,p);
+  return y.map((v,i)=>v+h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+/* Adaptive RK4 with step-doubling error control (handles stiff on-rates). */
+function simulate(p,tEnd,opts){
+  opts=opts||{};
+  const tol=opts.tol||1e-9, nOut=opts.points||240;
+  let y=[1,0,0,0],t=0,h=Math.min(0.01,tEnd/100),steps=0,rejected=0;
+  const ts=[0],ys=[y.slice()];
+  let nextOut=tEnd/nOut;
+  while(t<tEnd-1e-12&&steps<2000000){
+    if(t+h>tEnd)h=tEnd-t;
+    if(t+h>nextOut)h=Math.max(nextOut-t,1e-12); // land on sample times
+    const yFull=rk4Step(y,h,p);
+    const yHalf=rk4Step(rk4Step(y,h/2,p),h/2,p);
+    let err=0;for(let i=0;i<4;i++)err=Math.max(err,Math.abs(yFull[i]-yHalf[i])/15);
+    if(err<=tol||h<1e-12){
+      // Richardson-extrapolated accepted value
+      y=yHalf.map((v,i)=>v+(v-yFull[i])/15);
+      t+=h;steps++;
+      if(t>=nextOut-1e-12||t>=tEnd-1e-12){ts.push(t);ys.push(y.slice());nextOut+=tEnd/nOut;}
+      const grow=err>0?Math.min(4,0.9*Math.pow(tol/err,0.2)):4;
+      h*=grow;
+    }else{
+      rejected++;
+      h*=Math.max(0.1,0.9*Math.pow(tol/err,0.25));
+    }
+  }
+  return{ts,ys,steps,rejected,final:y};
+}
+/* Analytic equilibrium fractions. x=L/Kd, b=B/Kb. */
+function equilibrium(p){
+  const Kd=p.koff/p.kon,x=p.L/Kd;
+  const b=(p.mode==="none")?0:p.B/p.Kb;
+  let R,RA,RB,RAB;
+  if(p.mode==="noncompetitive"){
+    const Z=(1+x)*(1+b);R=1/Z;RA=x/Z;RB=b/Z;RAB=x*b/Z;
+  }else{
+    const Z=1+x+b;R=1/Z;RA=x/Z;RB=b/Z;RAB=0;
+  }
+  return{R,RA,RB,RAB,Kd};
+}
+function responseAt(L,p){ // equilibrium active fraction at agonist conc L
+  return equilibrium(Object.assign({},p,{L})).RA;
+}
+function ec50(p){ // agonist conc giving half of that curve's own maximum
+  const maxResp=responseAt(1e-2,p);
+  let lo=1e-12,hi=1e-2;
+  for(let i=0;i<200;i++){const mid=Math.sqrt(lo*hi);
+    if(responseAt(mid,p)<maxResp/2)lo=mid;else hi=mid;}
+  return Math.sqrt(lo*hi);
+}
+function doseRatio(p){
+  if(p.mode==="none"||p.B<=0)return 1;
+  return ec50(p)/ec50(Object.assign({},p,{mode:"none",B:0}));
+}
+/* Schild regression: log10(DR-1) vs log10[B]; slope should be 1 for simple
+   competitive antagonism, x-intercept = log10 Kb, pA2 = -log10 Kb. */
+function schild(p,Blist){
+  const pts=[];
+  for(const B of Blist){
+    const dr=doseRatio(Object.assign({},p,{mode:"competitive",B}));
+    if(dr>1)pts.push({B,dr,x:Math.log10(B),y:Math.log10(dr-1)});
+  }
+  const n=pts.length;
+  const mx=pts.reduce((s,q)=>s+q.x,0)/n,my=pts.reduce((s,q)=>s+q.y,0)/n;
+  let sxy=0,sxx=0,syy=0;
+  for(const q of pts){sxy+=(q.x-mx)*(q.y-my);sxx+=(q.x-mx)**2;syy+=(q.y-my)**2;}
+  const slope=sxy/sxx,intercept=my-slope*mx;
+  const r2=syy>0?(sxy*sxy)/(sxx*syy):1;
+  const logKb=-intercept/slope;
+  return{points:pts,slope,intercept,r2,logKb,pA2:-logKb,KbEst:Math.pow(10,logKb)};
+}
+function fmtConc(c){
+  if(c>=1e-3)return(c*1e3).toPrecision(3)+" mM";
+  if(c>=1e-6)return(c*1e6).toPrecision(3)+" µM";
+  return(c*1e9).toPrecision(3)+" nM";
+}
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+const state={mode:"competitive",result:null,schild:null};
+function readParams(){
+  return{
+    mode:state.mode,
+    L:Math.pow(10,+$("inL").value),
+    B:Math.pow(10,+$("inB").value),
+    kon:Math.pow(10,+$("inKon").value),
+    koff:Math.pow(10,+$("inKoff").value),
+    Kb:Math.pow(10,+$("inKb").value),
+    koffB:0.1,
+    tEnd:+$("inT").value
+  };
+}
+function axes(ctx,W,H,xlab,ylab){
+  const m={l:56,r:14,t:14,b:42};
+  ctx.strokeStyle="#372c55";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(m.l,m.t);ctx.lineTo(m.l,H-m.b);ctx.lineTo(W-m.r,H-m.b);ctx.stroke();
+  ctx.fillStyle="#a79cc4";ctx.font="13px system-ui";ctx.textAlign="center";
+  ctx.fillText(xlab,(m.l+W-m.r)/2,H-8);
+  ctx.save();ctx.translate(16,(m.t+H-m.b)/2);ctx.rotate(-Math.PI/2);ctx.fillText(ylab,0,0);ctx.restore();
+  return m;
+}
+function drawTime(sim,eq,tEnd){
+  const cv=$("cvTime");if(!cv||!cv.getContext)return;const ctx=cv.getContext("2d");if(!ctx)return;
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  const m=axes(ctx,W,H,"時間 (s)","受體分率");
+  const X=t=>m.l+(W-m.l-m.r)*t/tEnd,Y=v=>H-m.b-(H-m.t-m.b)*Math.min(1.05,v)/1.05;
+  ctx.fillStyle="#a79cc4";ctx.font="12px system-ui";ctx.textAlign="right";
+  for(const v of[0,0.5,1])ctx.fillText(v.toFixed(1),m.l-6,Y(v)+4);
+  ctx.textAlign="center";ctx.fillText("0",X(0),H-m.b+18);ctx.fillText(tEnd+"",X(tEnd),H-m.b+18);
+  const series=[
+    {idx:[1],color:"#5eead4",eq:eq.RA},
+    {idx:[2,3],color:"#ff8a80",eq:eq.RB+eq.RAB},
+    {idx:[0],color:"#a79cc4",eq:eq.R}
+  ];
+  for(const s of series){
+    ctx.strokeStyle=s.color;ctx.lineWidth=2.4;ctx.setLineDash([]);
+    ctx.beginPath();
+    sim.ts.forEach((t,i)=>{
+      const v=s.idx.reduce((a,k)=>a+sim.ys[i][k],0);
+      i?ctx.lineTo(X(t),Y(v)):ctx.moveTo(X(t),Y(v));
+    });ctx.stroke();
+    ctx.setLineDash([5,5]);ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(X(0),Y(s.eq));ctx.lineTo(X(tEnd),Y(s.eq));ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+function drawDose(p){
+  const cv=$("cvDose");if(!cv||!cv.getContext)return;const ctx=cv.getContext("2d");if(!ctx)return;
+  const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  const m=axes(ctx,W,H,"log₁₀ [A] (M)","反應（RA 分率）");
+  const lo=-10,hi=-3.5;
+  const X=lx=>m.l+(W-m.l-m.r)*(lx-lo)/(hi-lo),Y=v=>H-m.b-(H-m.t-m.b)*v/1.05;
+  ctx.fillStyle="#a79cc4";ctx.font="12px system-ui";ctx.textAlign="center";
+  for(let lx=-10;lx<=-4;lx+=2)ctx.fillText(lx+"",X(lx),H-m.b+18);
+  ctx.textAlign="right";for(const v of[0,0.5,1])ctx.fillText(v.toFixed(1),m.l-6,Y(v)+4);
+  const curve=(pp,color)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=2.6;ctx.beginPath();
+    for(let i=0;i<=160;i++){
+      const lx=lo+(hi-lo)*i/160,v=responseAt(Math.pow(10,lx),pp);
+      i?ctx.lineTo(X(lx),Y(v)):ctx.moveTo(X(lx),Y(v));
+    }ctx.stroke();
+  };
+  curve(Object.assign({},p,{mode:"none",B:0}),"#5eead4");
+  if(p.mode!=="none")curve(p,"#ff8a80");
+  const lx=Math.log10(p.L),v=responseAt(p.L,p);
+  ctx.fillStyle="#ffd166";ctx.beginPath();ctx.arc(X(lx),Y(v),6,0,Math.PI*2);ctx.fill();
+}
+function render(){
+  const p=readParams();
+  $("vL").textContent=fmtConc(p.L);$("vB").textContent=fmtConc(p.B);
+  $("vKon").textContent=p.kon.toExponential(1);
+  $("vKoff").textContent=p.koff.toPrecision(2);
+  $("vKb").textContent=fmtConc(p.Kb);$("vT").textContent=p.tEnd;
+  const sim=simulate(p,p.tEnd);
+  const eq=equilibrium(p);
+  const dr=doseRatio(p);
+  const sch=schild(p,[3e-9,1e-8,3e-8,1e-7,3e-7,1e-6]);
+  state.result={params:p,sim,eq,doseRatio:dr};state.schild=sch;
+  const ec=ec50(p),ec0=ec50(Object.assign({},p,{mode:"none",B:0}));
+  const emax=responseAt(1e-2,p);
+  $("stats").innerHTML=`
+    <div><b>${fmtConc(eq.Kd)}</b><span>K<sub>d</sub>=k<sub>off</sub>/k<sub>on</sub></span></div>
+    <div><b>${(eq.RA*100).toFixed(1)}%</b><span>平衡 RA 佔有（反應）</span></div>
+    <div><b>${fmtConc(ec)}</b><span>EC<sub>50</sub>（目前條件）</span></div>
+    <div><b>${dr.toFixed(2)}×</b><span>劑量比 DR</span></div>
+    <div><b>${(emax*100).toFixed(1)}%</b><span>最大反應 E<sub>max</sub></span></div>
+    <div><b>${sim.steps}</b><span>ODE 接受步數（拒絕 ${sim.rejected}）</span></div>`;
+  $("schild").innerHTML=`
+    <table><tr><th>斜率</th><th>pA<sub>2</sub>（估計）</th><th>K<sub>B</sub> 估計</th><th>R²</th></tr>
+    <tr><td>${sch.slope.toFixed(3)}</td><td>${sch.pA2.toFixed(2)}</td><td>${fmtConc(sch.KbEst)}</td><td>${sch.r2.toFixed(4)}</td></tr></table>
+    <p class="sub" style="font-size:.84rem">簡單競爭性拮抗的 Schild 斜率應為 1，pA<sub>2</sub> = −log₁₀K<sub>B</sub>（真值 ${( -Math.log10(p.Kb)).toFixed(2)}）。非競爭性拮抗不產生平行位移，Schild 分析不適用——切換模式比較劑量–反應曲線形狀。</p>`;
+  drawTime(sim,eq,p.tEnd);
+  drawDose(p);
+  const rows=[1e-8,3e-8,1e-7,3e-7,1e-6,3e-6].map(B=>{
+    const pc=Object.assign({},p,{mode:"competitive",B});
+    const pn=Object.assign({},p,{mode:"noncompetitive",B});
+    return`<tr><td>${fmtConc(B)}</td><td>${fmtConc(ec50(pc))}</td><td>${doseRatio(pc).toFixed(2)}×</td><td>${(responseAt(1e-2,pc)*100).toFixed(0)}%</td><td>${(responseAt(1e-2,pn)*100).toFixed(0)}%</td></tr>`;
+  }).join("");
+  $("drTable").innerHTML=`<table><tr><th>[B]</th><th>競爭性 EC<sub>50</sub></th><th>劑量比</th><th>競爭性 E<sub>max</sub></th><th>非競爭性 E<sub>max</sub></th></tr>${rows}</table>
+  <p class="sub" style="font-size:.84rem">無拮抗劑 EC<sub>50</sub> = ${fmtConc(ec0)}。競爭性：EC<sub>50</sub> 右移、E<sub>max</sub> 不變（可被高劑量激動劑克服）；非競爭性：E<sub>max</sub> 被壓低。</p>`;
+}
+document.querySelectorAll("#modeSeg button").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.remove("on"));
+    btn.classList.add("on");state.mode=btn.dataset.mode;render();
+  });
+});
+for(const id of["inL","inB","inKon","inKoff","inKb","inT"])
+  $(id).addEventListener("input",render);
+render();
+
+window.__app={derivs,rk4Step,simulate,equilibrium,responseAt,ec50,doseRatio,schild,fmtConc,state};
+</script>
+</body>
+</html>
